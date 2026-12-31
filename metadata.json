@@ -1,0 +1,6 @@
+{
+  "name": "Study Hub",
+  "description": "বাংলায় পড়াশোনার ভিডিও ক্লাস, নোটস এবং প্রয়োজনীয় রিসোর্স লিংকের একটি নিরাপদ এক-পেজ শিক্ষামূলক হাব ও অ্যাডমিন প্যানেল।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

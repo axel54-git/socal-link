@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif;
+  --font-sans: "Noto Sans Bengali", "Plus Jakarta Sans", system-ui, sans-serif;
+
+  --color-lavender-canvas: #ece9f6;
+  --color-lavender-backdrop: #e1dcef;
+  --color-lavender-surface: #f5f3fb;
+  --color-indigo-ink: #191147;
+  --color-indigo-muted: #4b4372;
+  --color-indigo-line: #b9b0d4;
+  --color-indigo-action: #23185b;
+  --color-indigo-hover: #322477;
+}
+
+@layer base {
+  html {
+    background-color: #e1dcef;
+    color: #191147;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #e1dcef;
+    color: #191147;
+  }
+}
