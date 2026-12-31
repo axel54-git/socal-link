@@ -234,7 +234,8 @@ function getGithubConfig(): {
   };
 }
 
-const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'data']);
+const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist']);
+const IGNORED_ROOT_DIRS = new Set(['data']);
 const ALLOWED_DOTFILES = new Set(['.env.example', '.gitignore']);
 const MAX_GITHUB_FILE_BYTES = 5 * 1024 * 1024; // 5 MB per file
 
@@ -249,7 +250,13 @@ function collectPushableFiles(rootDir: string): Array<{ relPath: string; content
       if (entry.isSymbolicLink()) continue;
 
       if (entry.isDirectory()) {
-        if (IGNORED_DIRS.has(name) || name.startsWith('.')) continue;
+        const relDir = path
+          .relative(normalizedRoot, path.resolve(currentDir, name))
+          .split(path.sep)
+          .join('/');
+        if (IGNORED_DIRS.has(name) || IGNORED_ROOT_DIRS.has(relDir) || name.startsWith('.')) {
+          continue;
+        }
         walk(path.resolve(currentDir, name));
         continue;
       }
