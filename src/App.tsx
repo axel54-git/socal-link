@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { PublicStudyPage } from './components/PublicStudyPage';
+import { DEFAULT_POSTS } from './data/defaultPosts';
 import { subscribePublicFirebaseData } from './firebase';
 import type { PublicData, SiteProfile, StudyPost } from './types';
 
@@ -32,8 +33,8 @@ const FALLBACK_CATEGORIES = [
 ];
 
 function isAdminRoute(): boolean {
-  const path = window.location.pathname.replace(/\/+$/, '');
-  return path === '/admin' || window.location.hash === '#admin';
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  return path === '/admin' || window.location.hash.toLowerCase() === '#admin';
 }
 
 export default function App() {
@@ -44,9 +45,9 @@ export default function App() {
   const [adminToken, setAdminToken] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<SiteProfile>(FALLBACK_PROFILE);
-  const [posts, setPosts] = useState<StudyPost[]>([]);
+  const [posts, setPosts] = useState<StudyPost[]>(DEFAULT_POSTS);
   const [categories, setCategories] = useState<string[]>(FALLBACK_CATEGORIES);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -64,21 +65,24 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     async function loadPublic(): Promise<void> {
-      setLoading(true);
       setError(null);
       try {
         const res = await fetch('/api/public');
-        if (!res.ok) throw new Error('তথ্য লোড করা যায়নি। অনুগ্রহ করে পেজটি রিফ্রেশ করুন।');
+        const contentType = res.headers.get('content-type') || '';
+        // On static hosts (Cloudflare Pages / Vercel), /api/public is unavailable or returns HTML.
+        if (!res.ok || !contentType.includes('application/json')) {
+          return;
+        }
         const data = (await res.json()) as PublicData;
         if (!cancelled) {
-          setProfile((prev) => ({ ...prev, ...data.profile }));
-          setPosts(data.posts);
-          setCategories(data.categories);
+          if (data.profile) setProfile((prev) => ({ ...prev, ...data.profile }));
+          if (Array.isArray(data.posts) && data.posts.length > 0) setPosts(data.posts);
+          if (Array.isArray(data.categories) && data.categories.length > 0) {
+            setCategories(data.categories);
+          }
         }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'সার্ভারের সাথে সংযোগ করা যায়নি।');
-        }
+      } catch {
+        // Silently keep DEFAULT_POSTS + live Firebase data when backend API is absent
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -103,10 +107,12 @@ export default function App() {
     };
   }, []);
 
-  const navigate = useCallback((next: 'public' | 'admin') => {
-    const targetPath = next === 'admin' ? '/admin' : '/';
-    if (window.location.pathname !== targetPath || window.location.hash) {
-      window.history.pushState(null, '', targetPath);
+  const navigate = useCallback((next: 'public' | 'admin', updateUrl = true) => {
+    if (updateUrl) {
+      const targetPath = next === 'admin' ? '/admin' : '/';
+      if (window.location.pathname !== targetPath || window.location.hash) {
+        window.history.pushState(null, '', targetPath);
+      }
     }
     setView(next);
     window.scrollTo({ top: 0 });
@@ -140,7 +146,7 @@ export default function App() {
       posts={posts}
       loading={loading}
       error={error}
-      onOpenAdmin={() => navigate('admin')}
+      onOpenAdmin={() => navigate('admin', false)}
     />
   );
 }
