@@ -72,27 +72,31 @@ export function PublicStudyPage({
         style={{ backgroundColor: canvasColor, color: inkColor }}
       >
         {/* Dual Split Hero Banner */}
-        <header className={`relative ${bannerHeightClass} w-full overflow-hidden bg-[#23185b]`}>
-          <div className="grid h-full w-full grid-cols-2 gap-[2px] bg-white/15">
-            <div className="relative h-full w-full overflow-hidden">
-              <ImageWithFallback
-                src={profile.bannerLeftUrl}
-                alt="ব্যানার ছবি ১"
-                variant="banner"
-                className="h-full w-full object-cover object-center"
-              />
-              <div className="absolute inset-0 bg-gradient-to-b from-[#191147]/20 via-transparent to-[#191147]/40" />
+        <header className={`relative ${bannerHeightClass} w-full overflow-hidden bg-[#d8d1e8]`}>
+          {loading ? (
+            <div className="h-full w-full animate-pulse bg-[#cfc6e3]" />
+          ) : (
+            <div className="grid h-full w-full grid-cols-2 gap-[2px] bg-white/15">
+              <div className="relative h-full w-full overflow-hidden">
+                <ImageWithFallback
+                  src={profile.bannerLeftUrl}
+                  alt="ব্যানার ছবি ১"
+                  variant="banner"
+                  className="h-full w-full object-cover object-center"
+                />
+                <div className="absolute inset-0 bg-gradient-to-b from-[#191147]/20 via-transparent to-[#191147]/40" />
+              </div>
+              <div className="relative h-full w-full overflow-hidden">
+                <ImageWithFallback
+                  src={profile.bannerRightUrl}
+                  alt="ব্যানার ছবি ২"
+                  variant="banner"
+                  className="h-full w-full object-cover object-center"
+                />
+                <div className="absolute inset-0 bg-gradient-to-b from-[#191147]/20 via-transparent to-[#191147]/40" />
+              </div>
             </div>
-            <div className="relative h-full w-full overflow-hidden">
-              <ImageWithFallback
-                src={profile.bannerRightUrl}
-                alt="ব্যানার ছবি ২"
-                variant="banner"
-                className="h-full w-full object-cover object-center"
-              />
-              <div className="absolute inset-0 bg-gradient-to-b from-[#191147]/20 via-transparent to-[#191147]/40" />
-            </div>
-          </div>
+          )}
 
           {/* Curved cutout matching the reference bio layout */}
           <svg
@@ -115,43 +119,57 @@ export function PublicStudyPage({
             className="h-[100px] w-[100px] overflow-hidden rounded-full border-[5px] bg-white shadow-[0_6px_22px_-10px_rgba(25,17,71,0.32)]"
             style={{ borderColor: canvasColor }}
           >
-            <ImageWithFallback
-              src={profile.avatarUrl}
-              alt={`${profile.brandName} প্রোফাইল ছবি`}
-              variant="avatar"
-              className="h-full w-full object-cover object-center"
-            />
+            {loading ? (
+              <div className="h-full w-full animate-pulse bg-[#cfc6e3]" />
+            ) : (
+              <ImageWithFallback
+                src={profile.avatarUrl}
+                alt={`${profile.brandName} প্রোফাইল ছবি`}
+                variant="avatar"
+                className="h-full w-full object-cover object-center"
+              />
+            )}
           </div>
         </div>
 
         {/* Compact Logo Positioned Snug Below Avatar */}
         <section className="px-4 pt-0.5 text-center">
-          {profile.useLogo !== false ? (
-            <>
-              <h1 className="sr-only">{profile.brandName}</h1>
-              <img
-                src={logoSrc}
-                alt={profile.brandName}
-                referrerPolicy="no-referrer"
-                className="mx-auto -mt-1 h-auto w-[184px] max-w-full object-contain drop-shadow-[0_2px_5px_rgba(25,17,71,0.12)]"
-              />
-            </>
+          {loading ? (
+            <div className="space-y-2.5 pb-1 pt-2">
+              <div className="mx-auto h-9 w-[160px] animate-pulse rounded-md bg-[#dcd5eb]" />
+              <div className="mx-auto h-3 w-11/12 animate-pulse rounded bg-[#dcd5eb]" />
+              <div className="mx-auto h-3 w-4/5 animate-pulse rounded bg-[#dcd5eb]" />
+            </div>
           ) : (
-            <h1
-              className="mt-2 text-[26px] font-extrabold italic leading-none tracking-[-0.025em]"
-              style={{ fontFamily: 'var(--font-display)', color: inkColor, textWrap: 'balance' }}
-            >
-              {profile.brandName}
-            </h1>
-          )}
+            <>
+              {profile.useLogo !== false ? (
+                <>
+                  <h1 className="sr-only">{profile.brandName}</h1>
+                  <img
+                    src={logoSrc}
+                    alt={profile.brandName}
+                    referrerPolicy="no-referrer"
+                    className="mx-auto -mt-1 h-auto w-[184px] max-w-full object-contain drop-shadow-[0_2px_5px_rgba(25,17,71,0.12)]"
+                  />
+                </>
+              ) : (
+                <h1
+                  className="mt-2 text-[26px] font-extrabold italic leading-none tracking-[-0.025em]"
+                  style={{ fontFamily: 'var(--font-display)', color: inkColor, textWrap: 'balance' }}
+                >
+                  {profile.brandName}
+                </h1>
+              )}
 
-          {/* Bio Paragraph aligned cleanly to full card width */}
-          <p
-            className="mt-2 w-full text-[12.5px] font-semibold leading-[1.65]"
-            style={{ color: inkColor }}
-          >
-            {profile.bio}
-          </p>
+              {/* Bio Paragraph aligned cleanly to full card width */}
+              <p
+                className="mt-2 w-full text-[12.5px] font-semibold leading-[1.65]"
+                style={{ color: inkColor }}
+              >
+                {profile.bio}
+              </p>
+            </>
+          )}
 
           {/* Double Divider Line separating Bio and Links */}
           <div className="mt-4 flex flex-col gap-[3px]" aria-hidden="true">
@@ -164,7 +182,7 @@ export function PublicStudyPage({
         <main className="px-4 pt-1">
           {loading ? (
             <div className="divide-y divide-[#8c83ae]/35 py-1" aria-live="polite">
-              {[0, 1, 2].map((skeleton) => (
+              {[0, 1, 2, 3, 4].map((skeleton) => (
                 <div key={skeleton} className="flex items-center gap-3 py-3.5">
                   <div className="h-[60px] w-[60px] shrink-0 animate-pulse rounded-[4px] bg-[#dcd5eb]" />
                   <div className="flex-1 space-y-2">

@@ -43,45 +43,79 @@ function getDb(): Database | null {
 export function subscribePublicFirebaseData(callbacks: {
   onPosts?: (posts: StudyPost[]) => void;
   onProfile?: (profile: Partial<SiteProfile>) => void;
+  onPostsSettled?: (hasData: boolean) => void;
+  onProfileSettled?: (hasData: boolean) => void;
 }): () => void {
   const db = getDb();
-  if (!db) return () => {};
+  if (!db) {
+    callbacks.onPostsSettled?.(false);
+    callbacks.onProfileSettled?.(false);
+    return () => {};
+  }
+
+  let postsSettled = false;
+  let profileSettled = false;
+  const settlePosts = (hasData: boolean) => {
+    if (!postsSettled) {
+      postsSettled = true;
+      callbacks.onPostsSettled?.(hasData);
+    }
+  };
+  const settleProfile = (hasData: boolean) => {
+    if (!profileSettled) {
+      profileSettled = true;
+      callbacks.onProfileSettled?.(hasData);
+    }
+  };
 
   const unsubPosts = onValue(
     ref(db, `${ROOT_PATH}/posts`),
     (snapshot) => {
-      if (!snapshot.exists()) return;
-      const val = snapshot.val();
-      if (Array.isArray(val)) {
-        const clean = val.filter(
-          (item): item is StudyPost =>
-            Boolean(item && typeof item.id === 'string' && typeof item.title === 'string')
-        );
-        if (clean.length > 0) callbacks.onPosts?.(clean);
-      } else if (val && typeof val === 'object') {
-        const list = Object.values(val).filter(
-          (item): item is StudyPost =>
-            Boolean(item && typeof item === 'object' && 'id' in item && 'title' in item)
-        );
-        if (list.length > 0) callbacks.onPosts?.(list);
+      let hasData = false;
+      if (snapshot.exists()) {
+        const val = snapshot.val();
+        if (Array.isArray(val)) {
+          const clean = val.filter(
+            (item): item is StudyPost =>
+              Boolean(item && typeof item.id === 'string' && typeof item.title === 'string')
+          );
+          if (clean.length > 0) {
+            hasData = true;
+            callbacks.onPosts?.(clean);
+          }
+        } else if (val && typeof val === 'object') {
+          const list = Object.values(val).filter(
+            (item): item is StudyPost =>
+              Boolean(item && typeof item === 'object' && 'id' in item && 'title' in item)
+          );
+          if (list.length > 0) {
+            hasData = true;
+            callbacks.onPosts?.(list);
+          }
+        }
       }
+      settlePosts(hasData);
     },
     () => {
-      // Silently fall back to server store when RTDB rules restrict access
+      settlePosts(false);
     }
   );
 
   const unsubProfile = onValue(
     ref(db, `${ROOT_PATH}/profile`),
     (snapshot) => {
-      if (!snapshot.exists()) return;
-      const val = snapshot.val();
-      if (val && typeof val === 'object') {
-        callbacks.onProfile?.(val as Partial<SiteProfile>);
+      let hasData = false;
+      if (snapshot.exists()) {
+        const val = snapshot.val();
+        if (val && typeof val === 'object') {
+          hasData = true;
+          callbacks.onProfile?.(val as Partial<SiteProfile>);
+        }
       }
+      settleProfile(hasData);
     },
     () => {
-      // Silently fall back to server store
+      settleProfile(false);
     }
   );
 

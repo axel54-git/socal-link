@@ -1,9 +1,54 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminPanel } from './components/AdminPanel';
 import { PublicStudyPage } from './components/PublicStudyPage';
 import { DEFAULT_POSTS } from './data/defaultPosts';
 import { subscribePublicFirebaseData } from './firebase';
 import type { PublicData, SiteProfile, StudyPost } from './types';
+
+const PUBLIC_CACHE_KEY = 'deshi_video_public_cache_v1';
+
+interface CachedPublicData {
+  profile?: Partial<SiteProfile>;
+  posts?: StudyPost[];
+}
+
+function readPublicCache(): CachedPublicData | null {
+  try {
+    const raw = window.localStorage.getItem(PUBLIC_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const obj = parsed as CachedPublicData;
+    const validPosts =
+      Array.isArray(obj.posts) &&
+      obj.posts.every(
+        (item) => item && typeof item.id === 'string' && typeof item.title === 'string'
+      )
+        ? obj.posts
+        : undefined;
+    const validProfile =
+      obj.profile && typeof obj.profile === 'object' ? obj.profile : undefined;
+    if (!validProfile && (!validPosts || validPosts.length === 0)) return null;
+    return { profile: validProfile, posts: validPosts };
+  } catch {
+    return null;
+  }
+}
+
+function writePublicCache(data: CachedPublicData): void {
+  try {
+    const existing = readPublicCache() ?? {};
+    window.localStorage.setItem(
+      PUBLIC_CACHE_KEY,
+      JSON.stringify({
+        profile: data.profile ? { ...existing.profile, ...data.profile } : existing.profile,
+        posts: data.posts && data.posts.length > 0 ? data.posts : existing.posts,
+      })
+    );
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
 
 const FALLBACK_PROFILE: SiteProfile = {
   brandName: 'Deshi Video',
@@ -44,11 +89,31 @@ export default function App() {
   // Session token kept strictly in JS/React memory (never localStorage/sessionStorage)
   const [adminToken, setAdminToken] = useState<string | null>(null);
 
-  const [profile, setProfile] = useState<SiteProfile>(FALLBACK_PROFILE);
-  const [posts, setPosts] = useState<StudyPost[]>(DEFAULT_POSTS);
+  const initialCacheRef = useRef<CachedPublicData | null>(null);
+  if (initialCacheRef.current === null && typeof window !== 'undefined') {
+    initialCacheRef.current = readPublicCache() ?? {};
+  }
+  const hasInitialCache = Boolean(
+    initialCacheRef.current?.profile ||
+      (initialCacheRef.current?.posts && initialCacheRef.current.posts.length > 0)
+  );
+
+  const [profile, setProfile] = useState<SiteProfile>(() => ({
+    ...FALLBACK_PROFILE,
+    ...(initialCacheRef.current?.profile ?? {}),
+  }));
+  const [posts, setPosts] = useState<StudyPost[]>(() =>
+    initialCacheRef.current?.posts && initialCacheRef.current.posts.length > 0
+      ? initialCacheRef.current.posts
+      : DEFAULT_POSTS
+  );
   const [categories, setCategories] = useState<string[]>(FALLBACK_CATEGORIES);
-  const [loading, setLoading] = useState(false);
+  // Show a soft skeleton only on a brand-new uncached visit until Firebase answers
+  const [loading, setLoading] = useState(!hasInitialCache);
   const [error, setError] = useState<string | null>(null);
+
+  const fbPostsReceivedRef = useRef(false);
+  const fbProfileReceivedRef = useRef(false);
 
   useEffect(() => {
     function syncRoute(): void {
@@ -64,48 +129,86 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    async function loadPublic(): Promise<void> {
+    let postsDone = false;
+    let profileDone = false;
+
+    const finishLoadingIfReady = () => {
+      if (!cancelled && postsDone && profileDone) {
+        setLoading(false);
+      }
+    };
+
+    // Safety fallback so a slow or blocked network never traps the user on a skeleton
+    const safetyTimer = window.setTimeout(() => {
+      if (!cancelled) setLoading(false);
+    }, 2200);
+
+    // Subscribe to live Firebase Realtime Database updates FIRST (primary source of truth)
+    const unsubscribe = subscribePublicFirebaseData({
+      onPosts: (livePosts) => {
+        fbPostsReceivedRef.current = true;
+        if (!cancelled) {
+          setPosts(livePosts);
+          writePublicCache({ posts: livePosts });
+        }
+      },
+      onProfile: (liveProfile) => {
+        fbProfileReceivedRef.current = true;
+        if (!cancelled) {
+          setProfile((prev) => {
+            const merged = { ...prev, ...liveProfile };
+            writePublicCache({ profile: merged });
+            return merged;
+          });
+        }
+      },
+      onPostsSettled: () => {
+        postsDone = true;
+        finishLoadingIfReady();
+      },
+      onProfileSettled: () => {
+        profileDone = true;
+        finishLoadingIfReady();
+      },
+    });
+
+    // Only use /api/public as a fallback when Firebase has not supplied data (never overwrite Firebase)
+    async function loadPublicFallback(): Promise<void> {
       setError(null);
       try {
         const res = await fetch('/api/public');
         const contentType = res.headers.get('content-type') || '';
-        // On static hosts (Cloudflare Pages / Vercel), /api/public is unavailable or returns HTML.
         if (!res.ok || !contentType.includes('application/json')) {
           return;
         }
         const data = (await res.json()) as PublicData;
-        if (!cancelled) {
-          if (data.profile) setProfile((prev) => ({ ...prev, ...data.profile }));
-          if (Array.isArray(data.posts) && data.posts.length > 0) setPosts(data.posts);
-          if (Array.isArray(data.categories) && data.categories.length > 0) {
-            setCategories(data.categories);
-          }
+        if (cancelled) return;
+        if (data.profile && !fbProfileReceivedRef.current && !hasInitialCache) {
+          setProfile((prev) => ({ ...prev, ...data.profile }));
+        }
+        if (
+          Array.isArray(data.posts) &&
+          data.posts.length > 0 &&
+          !fbPostsReceivedRef.current &&
+          !hasInitialCache
+        ) {
+          setPosts(data.posts);
+        }
+        if (Array.isArray(data.categories) && data.categories.length > 0) {
+          setCategories(data.categories);
         }
       } catch {
-        // Silently keep DEFAULT_POSTS + live Firebase data when backend API is absent
-      } finally {
-        if (!cancelled) setLoading(false);
+        // Silently rely on Firebase / cached data when backend API is absent
       }
     }
-    void loadPublic();
-
-    // Subscribe to live Firebase Realtime Database updates when available
-    const unsubscribe = subscribePublicFirebaseData({
-      onPosts: (livePosts) => {
-        if (!cancelled) setPosts(livePosts);
-      },
-      onProfile: (liveProfile) => {
-        if (!cancelled) {
-          setProfile((prev) => ({ ...prev, ...liveProfile }));
-        }
-      },
-    });
+    void loadPublicFallback();
 
     return () => {
       cancelled = true;
+      window.clearTimeout(safetyTimer);
       unsubscribe();
     };
-  }, []);
+  }, [hasInitialCache]);
 
   const navigate = useCallback((next: 'public' | 'admin', updateUrl = true) => {
     if (updateUrl) {
@@ -120,8 +223,16 @@ export default function App() {
 
   const handleDataChange = useCallback(
     (next: { profile?: SiteProfile; posts?: StudyPost[] }) => {
-      if (next.profile) setProfile(next.profile);
-      if (next.posts) setPosts(next.posts);
+      if (next.profile) {
+        fbProfileReceivedRef.current = true;
+        setProfile(next.profile);
+        writePublicCache({ profile: next.profile });
+      }
+      if (next.posts) {
+        fbPostsReceivedRef.current = true;
+        setPosts(next.posts);
+        writePublicCache({ posts: next.posts });
+      }
     },
     []
   );
