@@ -26,7 +26,7 @@ export function PublicStudyPage({
 
   function handleFooterTap(): void {
     const now = Date.now();
-    if (now - lastTapRef.current < 420) {
+    if (now - lastTapRef.current < 550) {
       lastTapRef.current = 0;
       onOpenAdmin();
     } else {
@@ -254,7 +254,7 @@ export function PublicStudyPage({
             <p
               onClick={handleFooterTap}
               onDoubleClick={onOpenAdmin}
-              className="inline-block select-none"
+              className="inline-block select-none touch-manipulation"
             >
               {profile.footerText}
             </p>

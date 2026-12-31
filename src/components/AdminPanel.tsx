@@ -200,6 +200,12 @@ export function AdminPanel({
         const res = await fetch('/api/admin/status', {
           headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         });
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error(
+            'এই স্ট্যাটিক হোস্টিংয়ে (Cloudflare / Vercel) ব্যাকএন্ড সার্ভার চালু নেই, তাই এখান থেকে অ্যাডমিন প্যানেল লগইন করা যাচ্ছে না। মূল অ্যাপের অ্যাডমিন প্যানেল থেকে পরিবর্তন করে Firebase-এ সিঙ্ক করলেই লাইভ সাইটে আপডেট হয়ে যাবে।'
+          );
+        }
         if (!res.ok) throw new Error('অ্যাডমিন স্ট্যাটাস লোড করা যায়নি।');
         const data = (await res.json()) as AdminStatus;
         if (!cancelled) {
@@ -404,6 +410,13 @@ export function AdminPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setAuthError(
+          'ব্যাকএন্ড সার্ভার পাওয়া যায়নি। Cloudflare/Vercel স্ট্যাটিক সাইটে সার্ভার-লগইন কাজ করে না।'
+        );
+        return;
+      }
       const data = (await res.json()) as { token?: string; error?: string };
       if (!res.ok || !data.token) {
         setAuthError(data.error || 'লগইন করা যায়নি।');
