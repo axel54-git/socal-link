@@ -1061,7 +1061,7 @@ async function startServer(): Promise<void> {
       const baseTreeSha = commitMeta.tree?.sha;
 
       // Upload blobs sequentially in small batches to avoid secondary rate limits
-      const treeEntries: Array<{ path: string; mode: '100644'; type: 'blob'; sha: string }> = [];
+      const treeEntries: Array<{ path: string; mode: '100644'; type: 'blob'; sha: string | null }> = [];
       for (const file of files) {
         const blobRes = await fetch(`${baseApi}/git/blobs`, {
           method: 'POST',
@@ -1083,6 +1083,20 @@ async function startServer(): Promise<void> {
             sha: blobData.sha,
           });
         }
+      }
+
+      // Remove stale public/_redirects if present on the remote branch (breaks Cloudflare Workers SPA)
+      const oldRedirectsRes = await fetch(
+        `${baseApi}/contents/public/_redirects?ref=${encodeURIComponent(gh.branch)}`,
+        { headers }
+      );
+      if (oldRedirectsRes.ok) {
+        treeEntries.push({
+          path: 'public/_redirects',
+          mode: '100644',
+          type: 'blob',
+          sha: null,
+        });
       }
 
       const treeRes = await fetch(`${baseApi}/git/trees`, {
